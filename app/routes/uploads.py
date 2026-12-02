@@ -68,13 +68,10 @@ async def upload_file(file: UploadFile = File(...)):
 
         if size == 0:
             raise HTTPException(status_code=400, detail="The selected file is empty.")
-
         extracted = extract_text(str(target))
         if not extracted.strip():
             raise HTTPException(status_code=422, detail="No readable text found. Scanned PDFs need OCR before upload.")
 
-        # Serialize both file/index changes. If re-indexing fails, remove the new
-        # file and restore an index built from the remaining valid documents.
         with index_lock:
             try:
                 count = rebuild_index()
@@ -112,11 +109,7 @@ def list_documents():
         raise HTTPException(status_code=503, detail=f"Could not read the search index: {exc}") from exc
 
     docs = {
-        path.name: {
-            "filename": path.name,
-            "size_bytes": path.stat().st_size,
-            "indexed_chunks": 0,
-        }
+        path.name: {"filename": path.name, "size_bytes": path.stat().st_size, "indexed_chunks": 0}
         for path in folder.iterdir()
         if path.is_file() and path.suffix.lower() in ALLOWED_EXTENSIONS
     }
@@ -124,8 +117,4 @@ def list_documents():
         source = item.get("source")
         if source in docs:
             docs[source]["indexed_chunks"] += 1
-
-    return {
-        "documents": list(docs.values()),
-        "indexed": bool(index is not None and index.ntotal),
-    }
+    return {"documents": list(docs.values()), "indexed": bool(index is not None and index.ntotal)}
