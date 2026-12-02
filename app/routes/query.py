@@ -37,11 +37,7 @@ def handle_query(payload: QueryRequest):
             "answer": answer,
             "clauses": matches,
             "sources": [
-                {
-                    "source": clause.get("source"),
-                    "page": clause.get("page"),
-                    "score": clause.get("score"),
-                }
+                {"source": clause.get("source"), "page": clause.get("page"), "score": clause.get("score")}
                 for clause in matches
             ],
         }
