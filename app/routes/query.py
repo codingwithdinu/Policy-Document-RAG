@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.services import retriever, llm_reasoner
 
@@ -9,14 +9,19 @@ router = APIRouter()
 class QueryRequest(BaseModel):
     query: str = Field(min_length=3, max_length=2000)
 
+    @field_validator("query")
+    @classmethod
+    def query_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Please enter a question containing at least 3 characters.")
+        return value
+
 
 @router.post("/query")
 def handle_query(payload: QueryRequest):
     try:
-        query_text = payload.query.strip()
-        if not query_text:
-            raise HTTPException(status_code=422, detail="Please enter a question.")
-
+        query_text = payload.query
         matches = retriever.retrieve_chunks(llm_reasoner.parse_query(query_text), top_k=6)
         if not matches:
             return {
@@ -40,9 +45,7 @@ def handle_query(payload: QueryRequest):
                 for clause in matches
             ],
         }
-    except HTTPException:
-        raise
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Question processing failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Question processing failed. Check server logs for details.") from exc
