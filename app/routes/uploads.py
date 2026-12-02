@@ -42,7 +42,8 @@ def rebuild_index():
 
 @router.post("/upload")
 async def upload_file(file: UploadFile = File(...)):
-    filename = Path(file.filename or "").name
+    original_name = file.filename or ""
+    filename = Path(original_name.replace("\\", "/")).name
     suffix = Path(filename).suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=415, detail="Only PDF, DOCX, and TXT files are supported.")
@@ -72,8 +73,18 @@ async def upload_file(file: UploadFile = File(...)):
         if not extracted.strip():
             raise HTTPException(status_code=422, detail="No readable text found. Scanned PDFs need OCR before upload.")
 
+        # Serialize both file/index changes. If re-indexing fails, remove the new
+        # file and restore an index built from the remaining valid documents.
         with index_lock:
-            count = rebuild_index()
+            try:
+                count = rebuild_index()
+            except Exception:
+                target.unlink(missing_ok=True)
+                try:
+                    rebuild_index()
+                except Exception:
+                    clear_faiss_index()
+                raise
 
         return {
             "message": "Document uploaded and indexed successfully.",
