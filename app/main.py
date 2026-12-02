@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.config import DATA_DIR, UPLOAD_DIR, VECTOR_INDEX_PATH, GROQ_API_KEY
+from app.config import DATA_DIR, UPLOAD_DIR, GROQ_API_KEY
 from app.routes import query, uploads
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -14,7 +14,7 @@ FRONTEND_DIR = ROOT_DIR / "frontend"
 app = FastAPI(
     title="Policy Document AI",
     description="Evidence-grounded questions about insurance policy documents.",
-    version="2.1.0",
+    version="2.2.0",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -35,7 +35,7 @@ def health():
         "service": "policy-document-ai",
         "groq_configured": bool(GROQ_API_KEY),
         "storage_configured": DATA_DIR.exists(),
-        "persistent_storage_ready": DATA_DIR.exists() and UPLOAD_DIR.exists(),
+        "persistent_storage_ready": UPLOAD_DIR.exists(),
     }
 
 
