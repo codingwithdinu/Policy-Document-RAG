@@ -32,8 +32,10 @@ def save_to_faiss(embeddings, metadatas, index_path=VECTOR_INDEX_PATH):
         faiss.write_index(index, tmp_index)
         with open(tmp_metadata, "w", encoding="utf-8") as stream:
             json.dump(metadatas, stream, ensure_ascii=False)
-        os.replace(tmp_index, str(target))
+        # Replace metadata first: readers detect mismatched generations and fail
+        # safely rather than returning vectors mapped to the wrong documents.
         os.replace(tmp_metadata, metadata_path)
+        os.replace(tmp_index, str(target))
     finally:
         for temp_path in (tmp_index, tmp_metadata):
             if os.path.exists(temp_path):
@@ -56,8 +58,8 @@ def load_faiss_index(index_path=VECTOR_INDEX_PATH):
     index = faiss.read_index(index_path)
     with open(metadata_path, encoding="utf-8") as stream:
         metadata = json.load(stream)
-    if index.ntotal != len(metadata):
-        raise RuntimeError("The search index and its metadata are out of sync. Re-upload the policy documents.")
+    if not isinstance(metadata, list) or index.ntotal != len(metadata):
+        raise RuntimeError("The search index and its metadata are out of sync. Rebuild the index.")
     return index, metadata
 
 
@@ -69,6 +71,8 @@ def retrieve_chunks(query, top_k=6):
         return []
 
     vector = np.asarray([embed_query(query)], dtype="float32")
+    if vector.shape[1] != index.d:
+        raise RuntimeError("The configured embedding model does not match the stored index. Rebuild the index.")
     scores, indices = index.search(vector, min(max(1, top_k), index.ntotal))
     results = []
     for score, position in zip(scores[0], indices[0]):
