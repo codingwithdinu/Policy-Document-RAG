@@ -21,23 +21,21 @@ def save_to_faiss(embeddings, metadatas, index_path=VECTOR_INDEX_PATH):
 
     index = faiss.IndexFlatIP(vectors.shape[1])
     index.add(vectors)
-
     target = Path(index_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     metadata_path = str(target) + "_metadata.json"
-    tmp_index = str(target) + ".tmp"
-    tmp_metadata = metadata_path + ".tmp"
+    tmp_index, tmp_metadata = str(target) + ".tmp", metadata_path + ".tmp"
 
     try:
         faiss.write_index(index, tmp_index)
         with open(tmp_metadata, "w", encoding="utf-8") as stream:
             json.dump(metadatas, stream, ensure_ascii=False)
-        os.replace(tmp_index, str(target))
         os.replace(tmp_metadata, metadata_path)
+        os.replace(tmp_index, str(target))
     finally:
-        for temp_path in (tmp_index, tmp_metadata):
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
+        for temporary in (tmp_index, tmp_metadata):
+            if os.path.exists(temporary):
+                os.remove(temporary)
     return len(metadatas)
 
 
@@ -56,8 +54,8 @@ def load_faiss_index(index_path=VECTOR_INDEX_PATH):
     index = faiss.read_index(index_path)
     with open(metadata_path, encoding="utf-8") as stream:
         metadata = json.load(stream)
-    if index.ntotal != len(metadata):
-        raise RuntimeError("The search index and its metadata are out of sync. Re-upload the policy documents.")
+    if not isinstance(metadata, list) or index.ntotal != len(metadata):
+        raise RuntimeError("The search index and its metadata are out of sync. Rebuild the index.")
     return index, metadata
 
 
@@ -67,8 +65,9 @@ def retrieve_chunks(query, top_k=6):
     index, metadata = load_faiss_index()
     if index is None or not metadata or index.ntotal == 0:
         return []
-
     vector = np.asarray([embed_query(query)], dtype="float32")
+    if vector.shape[1] != index.d:
+        raise RuntimeError("The configured embedding model does not match the stored index. Rebuild the index.")
     scores, indices = index.search(vector, min(max(1, top_k), index.ntotal))
     results = []
     for score, position in zip(scores[0], indices[0]):

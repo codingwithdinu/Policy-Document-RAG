@@ -1,13 +1,16 @@
 services:
   - type: web
     name: policypilot
-    env: python
+    runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: python run.py
+    healthCheckPath: /health
     envVars:
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
       - key: MAX_UPLOAD_MB
         value: "15"
+      - key: DATA_DIR
+        value: /var/data

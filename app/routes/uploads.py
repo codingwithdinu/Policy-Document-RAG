@@ -42,7 +42,8 @@ def rebuild_index():
 
 @router.post("/upload")
 async def upload_file(file: UploadFile = File(...)):
-    filename = Path(file.filename or "").name
+    original_name = file.filename or ""
+    filename = Path(original_name.replace("\\", "/")).name
     suffix = Path(filename).suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=415, detail="Only PDF, DOCX, and TXT files are supported.")
@@ -67,13 +68,20 @@ async def upload_file(file: UploadFile = File(...)):
 
         if size == 0:
             raise HTTPException(status_code=400, detail="The selected file is empty.")
-
         extracted = extract_text(str(target))
         if not extracted.strip():
             raise HTTPException(status_code=422, detail="No readable text found. Scanned PDFs need OCR before upload.")
 
         with index_lock:
-            count = rebuild_index()
+            try:
+                count = rebuild_index()
+            except Exception:
+                target.unlink(missing_ok=True)
+                try:
+                    rebuild_index()
+                except Exception:
+                    clear_faiss_index()
+                raise
 
         return {
             "message": "Document uploaded and indexed successfully.",
@@ -101,11 +109,7 @@ def list_documents():
         raise HTTPException(status_code=503, detail=f"Could not read the search index: {exc}") from exc
 
     docs = {
-        path.name: {
-            "filename": path.name,
-            "size_bytes": path.stat().st_size,
-            "indexed_chunks": 0,
-        }
+        path.name: {"filename": path.name, "size_bytes": path.stat().st_size, "indexed_chunks": 0}
         for path in folder.iterdir()
         if path.is_file() and path.suffix.lower() in ALLOWED_EXTENSIONS
     }
@@ -113,8 +117,4 @@ def list_documents():
         source = item.get("source")
         if source in docs:
             docs[source]["indexed_chunks"] += 1
-
-    return {
-        "documents": list(docs.values()),
-        "indexed": bool(index is not None and index.ntotal),
-    }
+    return {"documents": list(docs.values()), "indexed": bool(index is not None and index.ntotal)}
